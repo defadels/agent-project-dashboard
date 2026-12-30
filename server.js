@@ -13,11 +13,13 @@ export function hermes(args) {
   });
 }
 
-// Hanya `git log`. Path dari registry, bukan dari permintaan. Pemisah: RS antar-commit, NUL antar-kolom.
-export function gitLog(dir, limit) {
+// Hanya `git log` pada HEAD. Path dari registry, bukan dari permintaan. Pemisah: RS antar-commit, NUL antar-kolom.
+// limit null = semua commit. maxBuffer 200 MB cukup untuk jutaan commit (sekitar 100 byte per commit).
+export function gitLog(dir, limit = null) {
+  const batas = limit == null ? [] : [`--max-count=${limit}`];
   return new Promise((resolve, reject) => {
-    execFile('git', ['-C', dir, 'log', `--max-count=${limit}`, '--no-color', '--format=%x1e%h%x00%aI%x00%an%x00%s'],
-      { timeout: 15_000, cwd: os.tmpdir(), maxBuffer: 20e6, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } },
+    execFile('git', ['-C', dir, 'log', ...batas, '--no-color', '--format=%x1e%h%x00%aI%x00%an%x00%s'],
+      { timeout: 30_000, cwd: os.tmpdir(), maxBuffer: 200e6, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } },
       (err, stdout) => (err ? reject(err) : resolve(stdout)));
   });
 }
@@ -103,8 +105,10 @@ export function createServer({ state, run = hermes, git = gitLog }) {
         const name = url.searchParams.get('project') ?? '';
         const { projects } = await registry(state);
         if (!Object.hasOwn(projects, name)) return send(404, 'project tidak dikenal');
-        const n = Math.trunc(Number(url.searchParams.get('limit') ?? 50));
-        const limit = Number.isFinite(n) ? Math.min(Math.max(n, 1), 200) : 50;
+        // Tanpa limit (atau limit tak valid) = semua commit; limit eksplisit dihormati, minimal 1
+        const mentah = url.searchParams.get('limit');
+        const n = mentah === null || mentah === '' ? NaN : Math.trunc(Number(mentah));
+        const limit = Number.isFinite(n) ? Math.max(n, 1) : null;
         if (!projects[name].git) return json([]);
         try {
           return json(parseCommits(await git(projects[name].path, limit)));

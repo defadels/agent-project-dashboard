@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -79,15 +79,44 @@ test('git asli: terbaru di atas, teks tidak diubah', async () => {
   assert.equal(JSON.parse((await get('/api/commits?project=repo&limit=1')).body).length, 1);
 });
 
-test('limit: bawaan 50, maksimal 200, minimal 1, sampah jadi bawaan', async () => {
+test('limit: bawaan tanpa batas (null), eksplisit dihormati, minimal 1, sampah jadi tanpa batas', async () => {
   balasan = '';
   const limit = async (q) => { await get(`/api/commits?project=repo${q}`); return panggilan.limit; };
-  assert.equal(await limit(''), 50);
+  assert.equal(await limit(''), null);
   assert.equal(await limit('&limit=7'), 7);
-  assert.equal(await limit('&limit=9999'), 200);
+  assert.equal(await limit('&limit=9999'), 9999);
   assert.equal(await limit('&limit=0'), 1);
   assert.equal(await limit('&limit=-5'), 1);
-  assert.equal(await limit('&limit=abc'), 50);
+  assert.equal(await limit('&limit=abc'), null);
+  assert.equal(await limit('&limit='), null);
+});
+
+test('repo >200 commit: jumlah sama persis dengan rev-list --count; limit eksplisit dihormati', async () => {
+  const besar = path.join(root, 'besar');
+  await mkdir(besar);
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@y.z' };
+  const git = (...args) => execFileSync('git', args, { cwd: besar, env, stdio: 'pipe' }).toString();
+  git('init', '-q');
+  const total = 253;
+  for (let i = 1; i <= total; i++) git('commit', '-q', '--allow-empty', '-m', `chore: commit ${i}`);
+  const reg = path.join(root, 'state', 'projects.json');
+  const asli = await readFile(reg, 'utf8');
+  const data = JSON.parse(asli);
+  data.projects.besar = { path: besar, git: true };
+  await writeFile(reg, JSON.stringify(data));
+  try {
+    balasan = undefined;
+    const semua = JSON.parse((await get('/api/commits?project=besar')).body);
+    assert.equal(semua.length, Number(git('rev-list', '--count', 'HEAD')));
+    assert.equal(semua.length, total);
+    assert.equal(new Set(semua.map((c) => c.hash)).size, total);
+    assert.equal(semua[0].judul, `chore: commit ${total}`);
+    assert.equal(JSON.parse((await get('/api/commits?project=besar&limit=10')).body).length, 10);
+    assert.equal(JSON.parse((await get('/api/commits?project=besar&limit=250')).body).length, 250);
+    assert.equal(JSON.parse((await get('/api/commits?project=besar&limit=9999')).body).length, total);
+  } finally {
+    await writeFile(reg, asli);
+  }
 });
 
 test('path git diambil dari registry, bukan dari permintaan', async () => {

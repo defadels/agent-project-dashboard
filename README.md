@@ -18,7 +18,7 @@ Tampilan baca-saja untuk tim worker di `~/Development`. Terpisah dari dashboard 
 | --- | --- |
 | `/api/projects` | registry project + log terakhir |
 | `/api/log?project=<nama>` | entri log project, terbaru di atas |
-| `/api/commits?project=<nama>&limit=<n>` | riwayat commit `[{hash, tanggal, penulis, judul}]`; `limit` bawaan 50, maksimal 200 |
+| `/api/commits?project=<nama>&limit=<n>` | riwayat commit `[{hash, tanggal, penulis, judul}]`; tanpa `limit` = semua commit di HEAD (branch aktif); `limit` opsional membatasi, minimal 1 |
 | `/api/tasks`, `/api/tasks/<id>` | kartu board `development` |
 
 `project` harus ada di registry (selain itu 404); path git diambil dari registry, bukan dari permintaan. Satu-satunya perintah yang dijalankan: `git log` dan `hermes kanban ... list/show`, tanpa shell. Host/Origin asing ditolak (403), metode selain GET 405.
