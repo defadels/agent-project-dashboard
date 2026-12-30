@@ -66,7 +66,7 @@ async function openCard(id) {
 function live(urls, render) {
   let last = '';
   async function tick() {
-    if (!document.hidden) {
+    if (!last || !document.hidden) { // muat pertama tetap jalan walau tab di belakang
       try {
         const data = await Promise.all(urls.map(api));
         const json = JSON.stringify(data);
