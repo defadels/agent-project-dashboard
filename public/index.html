@@ -18,6 +18,7 @@
   <div id="list" class="grid"></div>
 </main>
 <script src="/app.js"></script>
+<script src="/github.js"></script>
 <script>
 let projects = [], tasks = [];
 
@@ -78,17 +79,21 @@ async function buka(p) {
   const isiKerja = log.status === 'rejected' ? [gagal(log, 'log')]
     : riwayat.length ? riwayat.map(itemRiwayat) : [kosong('Belum ada pekerjaan.')];
 
+  const gabungGh = [ghBagian(p, 'pr', (t) => { btn[2].textContent = t; }), ghBagian(p, 'issue', (t) => { btn[3].textContent = t; })];
   const tabs = [
-    ['Riwayat pekerjaan worker', isiKerja, riwayat.length],
-    ['Riwayat commit', isiCommit, commits.status === 'fulfilled' ? commits.value.length : '?'],
+    [`Riwayat pekerjaan worker (${riwayat.length})`, isiKerja],
+    [`Riwayat commit (${commits.status === 'fulfilled' ? commits.value.length : '?'})`, isiCommit],
+    ['Pull request', [gabungGh[0].kotak], gabungGh[0].muat],
+    ['Issue', [gabungGh[1].kotak], gabungGh[1].muat],
   ];
-  const bar = el('div', null, { role: 'tablist', 'aria-label': 'Riwayat project', class: 'tabs' });
+  const bar = el('div', null, { role: 'tablist', 'aria-label': 'Riwayat dan GitHub project', class: 'tabs' });
   const body = el('div', null, { role: 'tabpanel', tabindex: '0' });
-  const btn = tabs.map(([nama, , n], i) => el('button', `${nama} (${n})`, { type: 'button', role: 'tab', id: `tab${i}` }));
+  const btn = tabs.map(([nama], i) => el('button', nama, { type: 'button', role: 'tab', id: `tab${i}` }));
   const pilih = (i) => {
     btn.forEach((b, j) => { b.setAttribute('aria-selected', String(i === j)); b.tabIndex = i === j ? 0 : -1; });
     body.setAttribute('aria-labelledby', `tab${i}`);
     body.replaceChildren(...tabs[i][1]);
+    tabs[i][2]?.(); // GitHub dimuat saat bagiannya dibuka, bukan lewat polling
   };
   btn.forEach((b, i) => {
     b.onclick = () => pilih(i);
@@ -115,10 +120,12 @@ function render() {
     if (p.commit_terakhir?.tanggal) card.append(el('span', `Commit ${p.commit_terakhir.tanggal}: ${p.commit_terakhir.judul}`, { class: 'muted clip' }));
     card.append(el('span', p.log_terakhir ? `${p.log_terakhir.worker}: ${p.log_terakhir.fields.Dikerjakan}` : 'Belum ada pekerjaan tim', { class: 'clip' }));
     if (aktif(p).length) card.append(el('span', `${aktif(p).length} kartu aktif`, { class: 'badge' }));
+    if (p.git) card.append(ghLencana(p.name));
     card.onclick = () => buka(p);
     return card;
   }));
   if (!tampil.length) $('list').append(el('p', 'Tidak ada project yang cocok.', { class: 'muted' }));
+  ghMuatLencana([...tampil, ...projects]); // bertahap, maksimal 3 sekaligus
 }
 
 for (const id of ['q', 'stack', 'worker']) $(id).oninput = render;

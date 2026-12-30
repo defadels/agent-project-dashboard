@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
+import { buatGithub, GalatGh } from './github-data.js';
 
 // Hanya membaca. Tanpa shell, jadi argumen tidak pernah ditafsirkan.
 export function hermes(args) {
@@ -64,10 +65,15 @@ const PAGES = {
   '/': ['index.html', 'text/html'],
   '/kanban': ['kanban.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/github.js': ['github.js', 'text/javascript'],
   '/app.css': ['app.css', 'text/css'],
 };
 
-export function createServer({ state, run = hermes, git = gitLog }) {
+const GITHUB = { '/api/github': 'daftar', '/api/github/ringkasan': 'ringkasan', '/api/github/pr': 'pr', '/api/github/issue': 'issue' };
+
+// gh dan remote bisa diganti (tes); ttl cache GitHub bawaan 60 detik
+export function createServer({ state, run = hermes, git = gitLog, gh, remote, ttl, now }) {
+  const github = buatGithub({ gh, remote, ttl, now });
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/plain') => {
       res.writeHead(status, {
@@ -116,6 +122,26 @@ export function createServer({ state, run = hermes, git = gitLog }) {
           // Repo tanpa commit atau folder hilang: git keluar dengan kode non-nol. Git tidak terpasang tetap 500.
           if (typeof e.code === 'number') return json([]);
           throw e;
+        }
+      }
+      if (Object.hasOwn(GITHUB, url.pathname)) {
+        const jenis = GITHUB[url.pathname];
+        const name = url.searchParams.get('project') ?? '';
+        const { projects } = await registry(state);
+        // Repo ditentukan dari remote origin folder di registry, tidak pernah dari parameter permintaan
+        if (!Object.hasOwn(projects, name)) return send(404, 'project tidak dikenal');
+        let nomor;
+        if (jenis === 'pr' || jenis === 'issue') {
+          const mentah = url.searchParams.get('number') ?? '';
+          if (!/^[1-9][0-9]{0,8}$/.test(mentah)) return send(400, 'nomor harus bilangan bulat positif');
+          nomor = Number(mentah);
+        }
+        try {
+          return json(await github(jenis, projects[name], nomor, url.searchParams.get('segar') === '1'));
+        } catch (e) {
+          if (!(e instanceof GalatGh)) throw e;
+          if (e.status === 404) return send(404, `${jenis === 'pr' ? 'PR' : 'Issue'} #${nomor} tidak ditemukan`);
+          return json({ tersedia: false, kode: e.kode, alasan: e.message });
         }
       }
       if (url.pathname === '/api/tasks') return json(JSON.parse(await run(['list', '--json'])));

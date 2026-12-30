@@ -45,3 +45,32 @@ pre { white-space: pre-wrap; background: var(--chip); padding: 10px; border-radi
 dl { display: grid; grid-template-columns: 90px 1fr; gap: 2px 10px; margin: 6px 0 0; }
 dt { color: var(--muted); }
 dd { margin: 0; }
+/* GitHub: PR dan Issue. Status tidak hanya dari warna: selalu ada teksnya. */
+:root { --ok: light-dark(#17692f, #7bd69a); --merged: light-dark(#6a3fb5, #c9acff); }
+dialog { width: min(760px, 100vw); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gh-lencana { display: flex; flex-wrap: wrap; gap: 6px; }
+.gh-lencana:empty { display: none; }
+.badge-gh { padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; border: 1px solid var(--orange); }
+.badge-gh.nol { font-weight: 400; color: var(--muted); border-color: var(--line); }
+.gh-kepala { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.gh-kepala h3 { margin: 0 auto 0 0; font-size: 16px; }
+.gh h3:focus { outline: none; }
+.gh h4 { margin: 16px 0 6px; }
+.ext { color: var(--orange); font-weight: 600; }
+.filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.filter [aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
+.gh-daftar { list-style: none; margin: 0; padding: 0; }
+.gh-daftar.kecil li { padding: 3px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.baris { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; margin-bottom: 6px; }
+.baris .atas { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; }
+.baris code, .gh-daftar code { color: var(--orange); }
+.bawah { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 0; }
+.chip { padding: 0 8px; border-radius: 99px; font-size: 12px; font-weight: 700; border: 1px solid currentColor; }
+.st-terbuka, .ci-lulus { color: var(--ok); }
+.st-draft, .ci-berjalan { color: var(--wait); }
+.st-merged { color: var(--merged); }
+.st-ditutup, .ci-gagal { color: var(--bad); }
+.ci-tidak-ada { color: var(--muted); }
+.gh-teks { max-height: 50vh; overflow: auto; }
+summary { cursor: pointer; font-weight: 700; margin: 10px 0 4px; }
