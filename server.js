@@ -13,6 +13,22 @@ export function hermes(args) {
   });
 }
 
+// Hanya `git log`. Path dari registry, bukan dari permintaan. Pemisah: RS antar-commit, NUL antar-kolom.
+export function gitLog(dir, limit) {
+  return new Promise((resolve, reject) => {
+    execFile('git', ['-C', dir, 'log', `--max-count=${limit}`, '--no-color', '--format=%x1e%h%x00%aI%x00%an%x00%s'],
+      { timeout: 15_000, cwd: os.tmpdir(), maxBuffer: 20e6, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } },
+      (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
+}
+
+export function parseCommits(isi) {
+  return isi.split('\x1e').filter(Boolean).map((rec) => {
+    const [hash, tanggal, penulis, judul = ''] = rec.replace(/\n$/, '').split('\0');
+    return { hash, tanggal, penulis, judul };
+  });
+}
+
 const text = (file) => readFile(file, 'utf8').catch((e) => { if (e.code === 'ENOENT') return ''; throw e; });
 
 export function parseLog(isi) {
@@ -49,7 +65,7 @@ const PAGES = {
   '/app.css': ['app.css', 'text/css'],
 };
 
-export function createServer({ state, run = hermes }) {
+export function createServer({ state, run = hermes, git = gitLog }) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/plain') => {
       res.writeHead(status, {
@@ -82,6 +98,21 @@ export function createServer({ state, run = hermes }) {
         // Nama harus ada di registry, jadi tidak ada path bebas dari permintaan
         if (!Object.hasOwn((await registry(state)).projects, name)) return send(404, 'project tidak dikenal');
         return json(parseLog(await text(path.join(state, 'log', `${name}.md`))));
+      }
+      if (url.pathname === '/api/commits') {
+        const name = url.searchParams.get('project') ?? '';
+        const { projects } = await registry(state);
+        if (!Object.hasOwn(projects, name)) return send(404, 'project tidak dikenal');
+        const n = Math.trunc(Number(url.searchParams.get('limit') ?? 50));
+        const limit = Number.isFinite(n) ? Math.min(Math.max(n, 1), 200) : 50;
+        if (!projects[name].git) return json([]);
+        try {
+          return json(parseCommits(await git(projects[name].path, limit)));
+        } catch (e) {
+          // Repo tanpa commit atau folder hilang: git keluar dengan kode non-nol. Git tidak terpasang tetap 500.
+          if (typeof e.code === 'number') return json([]);
+          throw e;
+        }
       }
       if (url.pathname === '/api/tasks') return json(JSON.parse(await run(['list', '--json'])));
       const task = /^\/api\/tasks\/(t_[0-9a-f]+)$/.exec(url.pathname);

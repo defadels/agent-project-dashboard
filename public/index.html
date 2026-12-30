@@ -29,21 +29,79 @@ function isi(select, label, values) {
 
 const aktif = (p) => tasks.filter((t) => t.workspace_path === p.path && !['done', 'archived'].includes(t.status));
 
+// Waktu log "2026-12-30 10:00" (lokal) atau detik epoch dari kanban -> milidetik
+function waktuMs(w) {
+  if (typeof w === 'number') return w < 1e12 ? w * 1000 : w;
+  const t = Date.parse(String(w ?? '').replace(' ', 'T'));
+  return Number.isNaN(t) ? 0 : t;
+}
+const fmt = (ms) => {
+  if (!ms) return 'waktu tidak diketahui';
+  const d = new Date(ms), p2 = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+};
+
+// Gabung log koordinator dan kartu kanban project ini, terbaru di atas
+function gabungRiwayat(log, kartu) {
+  const dariLog = log.map((e) => ({ jenis: 'log', ms: waktuMs(e.waktu), e }));
+  const dariKartu = kartu.map((t) => ({ jenis: 'kartu', ms: waktuMs(t.completed_at ?? t.started_at ?? t.created_at), t }));
+  return [...dariLog, ...dariKartu].sort((a, b) => b.ms - a.ms);
+}
+
+function itemRiwayat({ jenis, ms, e, t }) {
+  if (jenis === 'log') return entriLog(e);
+  const b = el('button', null, { type: 'button', class: 'link kartu-riwayat' });
+  b.append(el('strong', t.title), el('span', `Kartu · ${t.status} · ${t.assignee ?? 'tanpa worker'} · ${fmt(ms)}`, { class: 'muted' }));
+  b.onclick = () => openCard(t.id);
+  return b;
+}
+
+function itemCommit(c) {
+  const li = el('li', null, { class: 'commit' });
+  li.append(el('code', c.hash), el('strong', c.judul || '(tanpa judul)'), el('span', `${c.penulis} · ${c.tanggal.slice(0, 16).replace('T', ' ')}`, { class: 'muted' }));
+  return li;
+}
+
+function kosong(teks) { return el('p', teks, { class: 'muted' }); }
+
 async function buka(p) {
-  panel(el('p', 'Membaca log…'));
-  try {
-    const log = await api(`/api/log?project=${encodeURIComponent(p.name)}`);
-    const kartu = tasks.filter((t) => t.workspace_path === p.path).map((t) => {
-      const b = el('button', `${t.status} · ${t.title}`, { type: 'button', class: 'link' });
-      b.onclick = () => openCard(t.id);
-      return b;
-    });
-    panel(el('h2', p.name), el('p', p.path, { class: 'muted' }),
-      el('h3', 'Kartu'), ...(kartu.length ? kartu : [el('p', 'Belum ada kartu.', { class: 'muted' })]),
-      el('h3', `Log pekerjaan (${log.length})`), ...(log.length ? log.map(entriLog) : [el('p', 'Belum ada pekerjaan tercatat.', { class: 'muted' })]));
-  } catch (e) {
-    panel(el('p', `Gagal membaca log: ${e.message}`, { class: 'bad' }));
-  }
+  panel(el('p', 'Membaca riwayat…'));
+  const q = encodeURIComponent(p.name);
+  const [log, commits] = await Promise.allSettled([api(`/api/log?project=${q}`), api(`/api/commits?project=${q}`)]);
+  const gagal = (r, apa) => el('p', `Gagal membaca ${apa}: ${r.reason.message}`, { class: 'bad', role: 'alert' });
+
+  const isiCommit = commits.status === 'rejected' ? [gagal(commits, 'commit')]
+    : commits.value.length ? [el('ol', null, { class: 'commits', 'aria-label': 'Riwayat commit' })] : [kosong('Belum ada commit.')];
+  if (commits.status === 'fulfilled' && commits.value.length) isiCommit[0].append(...commits.value.map(itemCommit));
+
+  const riwayat = log.status === 'fulfilled' ? gabungRiwayat(log.value, tasks.filter((t) => t.workspace_path === p.path)) : [];
+  const isiKerja = log.status === 'rejected' ? [gagal(log, 'log')]
+    : riwayat.length ? riwayat.map(itemRiwayat) : [kosong('Belum ada pekerjaan.')];
+
+  const tabs = [
+    ['Riwayat pekerjaan worker', isiKerja, riwayat.length],
+    ['Riwayat commit', isiCommit, commits.status === 'fulfilled' ? commits.value.length : '?'],
+  ];
+  const bar = el('div', null, { role: 'tablist', 'aria-label': 'Riwayat project', class: 'tabs' });
+  const body = el('div', null, { role: 'tabpanel', tabindex: '0' });
+  const btn = tabs.map(([nama, , n], i) => el('button', `${nama} (${n})`, { type: 'button', role: 'tab', id: `tab${i}` }));
+  const pilih = (i) => {
+    btn.forEach((b, j) => { b.setAttribute('aria-selected', String(i === j)); b.tabIndex = i === j ? 0 : -1; });
+    body.setAttribute('aria-labelledby', `tab${i}`);
+    body.replaceChildren(...tabs[i][1]);
+  };
+  btn.forEach((b, i) => {
+    b.onclick = () => pilih(i);
+    b.onkeydown = (ev) => {
+      const k = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+      if (!k) return;
+      const j = (i + k + btn.length) % btn.length;
+      pilih(j); btn[j].focus(); ev.preventDefault();
+    };
+  });
+  bar.append(...btn);
+  pilih(0);
+  panel(el('h2', p.name), el('p', p.path, { class: 'muted' }), bar, body);
 }
 
 function render() {
