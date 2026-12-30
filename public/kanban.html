@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanban · Development</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <h1>Kanban development</h1>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Cari kartu…" aria-label="Cari kartu">
+    <select id="project" aria-label="Project"></select>
+    <select id="worker" aria-label="Worker"></select>
+  </div>
+  <div id="columns"></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const KOLOM = [
+  ['Antre', ['triage', 'todo', 'scheduled', 'ready']],
+  ['Dikerjakan', ['running']],
+  ['Terblokir', ['blocked']],
+  ['Review', ['review']],
+  ['Selesai', ['done']],
+];
+let tasks = [];
+
+function isi(select, label, values) {
+  const keep = select.value;
+  select.replaceChildren(el('option', label, { value: '' }), ...[...new Set(values)].sort().map((v) => el('option', v, { value: v })));
+  select.value = keep;
+}
+
+function render() {
+  const q = $('q').value.toLowerCase(), project = $('project').value, worker = $('worker').value;
+  const tampil = tasks.filter((t) => t.title.toLowerCase().includes(q) && (!project || projectOf(t) === project) && (!worker || t.assignee === worker));
+  $('columns').replaceChildren(...KOLOM.map(([nama, statuses]) => {
+    const col = el('section', null, { class: 'kolom' });
+    const list = tampil.filter((t) => statuses.includes(t.status)).sort((a, b) => (b.completed_at ?? b.created_at ?? 0) - (a.completed_at ?? a.created_at ?? 0));
+    col.append(el('h2', `${nama} (${list.length})`), ...list.map((t) => {
+      const card = el('button', null, { type: 'button', class: 'card' });
+      card.append(el('strong', t.title), el('span', projectOf(t), { class: 'label' }), el('span', `${t.assignee ?? 'tanpa worker'} · #${t.id.slice(2, 8)}`, { class: 'muted' }));
+      card.onclick = () => openCard(t.id);
+      return card;
+    }));
+    if (!list.length) col.append(el('p', 'Kosong', { class: 'muted' }));
+    return col;
+  }));
+}
+
+for (const id of ['q', 'project', 'worker']) $(id).oninput = render;
+
+live(['/api/tasks'], (cards) => {
+  tasks = cards;
+  isi($('project'), 'Semua project', tasks.map(projectOf));
+  isi($('worker'), 'Semua worker', tasks.map((t) => t.assignee).filter(Boolean));
+  render();
+});
+</script>
+</body>
+</html>

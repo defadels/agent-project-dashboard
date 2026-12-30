@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project · Development</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <h1>Project di Development</h1>
+  <p id="info" class="muted"></p>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Cari project…" aria-label="Cari project">
+    <select id="stack" aria-label="Stack"></select>
+    <select id="worker" aria-label="Worker"></select>
+  </div>
+  <div id="list" class="grid"></div>
+</main>
+<script src="/app.js"></script>
+<script>
+let projects = [], tasks = [];
+
+function isi(select, label, values) {
+  const keep = select.value;
+  select.replaceChildren(el('option', label, { value: '' }), ...[...new Set(values)].sort().map((v) => el('option', v, { value: v })));
+  select.value = keep;
+}
+
+const aktif = (p) => tasks.filter((t) => t.workspace_path === p.path && !['done', 'archived'].includes(t.status));
+
+async function buka(p) {
+  panel(el('p', 'Membaca log…'));
+  try {
+    const log = await api(`/api/log?project=${encodeURIComponent(p.name)}`);
+    const kartu = tasks.filter((t) => t.workspace_path === p.path).map((t) => {
+      const b = el('button', `${t.status} · ${t.title}`, { type: 'button', class: 'link' });
+      b.onclick = () => openCard(t.id);
+      return b;
+    });
+    panel(el('h2', p.name), el('p', p.path, { class: 'muted' }),
+      el('h3', 'Kartu'), ...(kartu.length ? kartu : [el('p', 'Belum ada kartu.', { class: 'muted' })]),
+      el('h3', `Log pekerjaan (${log.length})`), ...(log.length ? log.map(entriLog) : [el('p', 'Belum ada pekerjaan tercatat.', { class: 'muted' })]));
+  } catch (e) {
+    panel(el('p', `Gagal membaca log: ${e.message}`, { class: 'bad' }));
+  }
+}
+
+function render() {
+  const q = $('q').value.toLowerCase(), stack = $('stack').value, worker = $('worker').value;
+  const tampil = projects.filter((p) => p.name.toLowerCase().includes(q) && (!stack || p.stack === stack) && (!worker || p.worker === worker))
+    .sort((a, b) => aktif(b).length - aktif(a).length || (b.log_terakhir?.waktu ?? '').localeCompare(a.log_terakhir?.waktu ?? '') || a.name.localeCompare(b.name));
+  $('list').replaceChildren(...tampil.map((p) => {
+    const card = el('button', null, { type: 'button', class: 'card' });
+    card.append(el('strong', p.name), el('span', `${p.stack} · ${p.worker}${p.status === 'hilang' ? ' · folder hilang' : ''}`, { class: 'muted' }));
+    card.append(el('span', p.git ? `${p.branch || '(detached)'} · ${p.belum_commit} belum di-commit` : 'tanpa git', { class: p.belum_commit ? 'wait' : 'muted' }));
+    if (p.commit_terakhir?.tanggal) card.append(el('span', `Commit ${p.commit_terakhir.tanggal}: ${p.commit_terakhir.judul}`, { class: 'muted clip' }));
+    card.append(el('span', p.log_terakhir ? `${p.log_terakhir.worker}: ${p.log_terakhir.fields.Dikerjakan}` : 'Belum ada pekerjaan tim', { class: 'clip' }));
+    if (aktif(p).length) card.append(el('span', `${aktif(p).length} kartu aktif`, { class: 'badge' }));
+    card.onclick = () => buka(p);
+    return card;
+  }));
+  if (!tampil.length) $('list').append(el('p', 'Tidak ada project yang cocok.', { class: 'muted' }));
+}
+
+for (const id of ['q', 'stack', 'worker']) $(id).oninput = render;
+
+live(['/api/projects', '/api/tasks'], (data, cards) => {
+  projects = data.projects;
+  tasks = cards;
+  $('info').textContent = `${projects.length} project · registry diperbarui ${data.diperbarui ?? 'belum pernah'}`;
+  isi($('stack'), 'Semua stack', projects.map((p) => p.stack));
+  isi($('worker'), 'Semua worker', projects.map((p) => p.worker));
+  render();
+});
+</script>
+</body>
+</html>
